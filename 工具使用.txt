@@ -1,0 +1,169 @@
+# 开发环境工具安装整理（Linux x64）
+
+> 按执行顺序整理；每条命令按「安装 → 链接 → 验证」的固定套路走，出问题再看「排错」一节。
+
+---
+
+## 0. 环境约定
+
+| 项 | 值 |
+|---|---|
+| 工具安装根目录 | `/data1/huangshiyuan5/tools/` |
+| 用户级 bin 目录 | `~/.local/bin`（需进入 `PATH`） |
+| npm 内网源（安装用） | `http://af.hikvision.com.cn/artifactory/api/npm/npm-down/` |
+| Node 目标版本 | v24.24.0（glibc-217 构建） |
+
+```bash
+mkdir -p ~/.local/bin
+# 确认 ~/.local/bin 已在 PATH
+grep -q '.local/bin' ~/.bashrc || echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+source ~/.bashrc
+```
+
+---
+
+## 1. 更新 Node（codegraph 的前置依赖）
+
+```bash
+cd /data1/huangshiyuan5/tools
+tar -xJf node-v24.24.0-linux-x64-glibc-217.tar.xz
+
+P=/data1/huangshiyuan5/tools/node-v24.24.0-linux-x64-glibc-217
+ln -sfn "$P/bin/node" ~/.local/bin/node
+
+# 修复 npm / npx 软链接（解压后常见断链）
+ln -sfn ../lib/node_modules/npm/bin/npm-cli.js $P/bin/npm
+ln -sfn ../lib/node_modules/npm/bin/npx-cli.js $P/bin/npx
+
+hash -r
+type -a node
+node -v
+npm -v
+```
+
+验收标准：`node -v` 输出 v24.24.0，`npm -v` 输出正常版本号（非 "command not found"）。
+
+---
+
+## 2. 安装 Claude Code
+
+```bash
+npm config set registry http://af.hikvision.com.cn/artifactory/api/npm/npm-down/
+npm install -g @anthropic-ai/claude-code
+```
+
+验证：
+
+```bash
+which claude && claude --version
+```
+
+---
+
+
+## 3. 安装 cc-switch（模型/配置切换）
+
+```bash
+tar -xzf cc-switch-cli-linux-x64-musl.tar.gz
+ln -sfn <解压出的可执行文件路径> ~/.local/bin/cc-switch
+```
+
+验证：
+
+```bash
+which cc-switch && cc-switch --help
+```
+
+### 模型入口
+
+- **maasrd**：https://maasrd.hikvision.com.cn/maas/#/model/detail?id=5989&page=API&type=1
+- **lanz**：在公司内网平台（lanz）获取，地址见内部导航。
+
+---
+
+## 4. 安装 codegraph
+
+### 4.1 运行安装脚本
+
+> 脚本来源帖（含「GLIBC 版本硬伤」问题说明）：
+> https://lanz.hikvision.com/forum/t/topic-51c19c77c4ec9031#%E9%97%AE%E9%A2%98-1-glibc-%E7%89%88%E6%9C%AC%E7%A1%AC%E4%BC%A4
+
+```bash
+bash setup-codegraph.sh
+```
+
+### 4.2 若报 GLIBC 相关错误
+
+先确认第 1 步的 Node 已切换到 v24.24.0 的 **glibc-217** 构建（`ldd --version` 可查系统 glibc 版本），
+再重新执行 `bash setup-codegraph.sh`。
+
+验证：
+
+```bash
+which codegraph && codegraph --version
+```
+
+---
+
+## 5. 安装 context-mode
+
+```bash
+npm i -g context-mode
+context-mode setup
+context-mode doctor
+```
+
+若 `doctor` 报问题：按输出逐项处理后再跑一次 `context-mode doctor` 直到通过。
+
+---
+
+## 6. 安装 OpenSpec
+
+```bash
+npm install -g @fission-ai/openspec@latest
+```
+
+验证：
+
+```bash
+openspec --version
+```
+
+---
+
+## 7. 安装 Understand-Anything 插件
+
+```bash
+# 在 Claude Code 会话中执行
+/plugin marketplace add /data1/huangshiyuan5/tools/Understand-Anything-2.9.0
+/plugin install understand-anything
+```
+
+---
+
+## 8. 一键验收清单
+
+```bash
+hash -r
+node -v          # v24.24.0
+npm -v           # 版本正常
+claude --version
+cc-switch --help
+codegraph --version
+context-mode doctor
+openspec --version
+ls /data1/huangshiyuan5/tools/Understand-Anything-2.9.0
+```
+
+---\
+
+## 附：原笔记中的问题点（已在本版处理）
+
+| 原笔记问题 | 本版处理方式 |
+|---|---|
+| codegraph 章节与「更新 node」的步骤分散、顺序颠倒 | 将 Node 更新前移为第 1 步（前置依赖），codegraph 独立成节 |
+| `ln -s 链接到 ~/.local/bin` 是占位符，未写明目标 | 统一为 `ln -sfn <目标文件> ~/.local/bin/<命令名>` |
+| va 验证命令零散、无验收标准 | 每个工具都配「验证」小节，末尾汇总「一键验收清单」 |
+| maasrd / lanz 说明混在安装步骤中 | 抽到 cc-switch 节的「模型入口」子节 |
+| npm 源、Node 版本等环境参数散落 | 统一提到第 0 步「环境约定」表 |
+
